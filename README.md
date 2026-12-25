@@ -1,6 +1,6 @@
 # TP Observabilité : métriques, logs, traces
 
-Prérequis : Docker Desktop démarré, connexion Internet, environ 6 Go de RAM libre.
+
 
 ## Lancement
     docker compose up -d --build
