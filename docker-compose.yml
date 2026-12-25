@@ -1,0 +1,115 @@
+name: observability
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+      - MYSQL_DATABASE=lab3_db
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 5s
+      retries: 30
+    networks: [monitoring-net]
+
+  spring-backend:
+    build: ./spring-backend
+    container_name: spring-backend
+    ports: ["8080:8080"]
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/lab3_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_JPA_SHOW_SQL=false
+      - TRACING_ENABLED=true
+      - OTLP_ENDPOINT=http://tempo:4318/v1/traces
+      - DEMO_ENABLED=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [monitoring-net]
+
+  nodejs-backend:
+    build: ./nodejs-backend
+    container_name: nodejs-backend
+    ports: ["3001:3000"]   # le port 3000 de la machine est réservé à Grafana
+    networks: [monitoring-net]
+
+  laravel-backend:
+    build: ./laravel-backend
+    container_name: laravel-backend
+    ports: ["8000:8000"]
+    environment:
+      - LOG_CHANNEL=stderr
+      - LOG_STDERR_FORMATTER=Monolog\Formatter\JsonFormatter
+      - SESSION_DRIVER=array
+      - CACHE_STORE=array
+    networks: [monitoring-net]
+
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    container_name: prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+    networks: [monitoring-net]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    ports: ["9093:9093"]
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks: [monitoring-net]
+
+  grafana:
+    image: grafana/grafana:10.1.0
+    container_name: grafana
+    ports: ["3000:3000"]
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [monitoring-net]
+
+  loki:
+    image: grafana/loki:2.8.4
+    container_name: loki
+    ports: ["3100:3100"]
+    command: -config.file=/etc/loki/local-config.yaml
+    networks: [monitoring-net]
+
+  alloy:
+    image: grafana/alloy:v1.18.1
+    container_name: alloy
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [monitoring-net]
+
+  tempo:
+    image: grafana/tempo:2.2.0
+    container_name: tempo
+    command: -config.file=/etc/tempo.yaml
+    ports: ["4317:4317"]
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
+    networks: [monitoring-net]
+
+  k6:
+    image: grafana/k6:0.53.0
+    profiles: ["load"]
+    command: run /scripts/load.js
+    volumes:
+      - ./k6:/scripts:ro
+    networks: [monitoring-net]
+
+volumes:
+  mysql-data:
+
+networks:
+  monitoring-net:
+    driver: bridge

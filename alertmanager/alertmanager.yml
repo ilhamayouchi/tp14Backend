@@ -1,0 +1,8 @@
+route:
+  receiver: webhook
+  group_by: [alertname, job]
+  group_wait: 5s
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url: http://nodejs-backend:3000/webhook

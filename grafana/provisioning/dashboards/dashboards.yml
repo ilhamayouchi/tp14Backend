@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: tp
+    folder: Projet Backend - Observabilité
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
